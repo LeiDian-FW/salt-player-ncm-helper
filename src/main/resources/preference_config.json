@@ -237,6 +237,26 @@
           "default_value": "10"
         }
       ]
+    },
+    {
+      "title": "曲库维护",
+      "config": "config.json",
+      "preferences": [
+        {
+          "type": "button",
+          "title": "清理重复歌曲",
+          "summary": "按「歌手 - 标题」查找重复，保留音质最好的一份（FLAC > MP3 > 其它），其余移入回收目录",
+          "arrow_type": "none",
+          "on_click": "io.github.spwncm.ncmhelper.MainPlugin.onDedupeLibrary"
+        },
+        {
+          "type": "button",
+          "title": "打开回收目录",
+          "summary": "查看被移出的重复/清理文件，可手动还原或删除",
+          "arrow_type": "none",
+          "on_click": "io.github.spwncm.ncmhelper.MainPlugin.onOpenTrash"
+        }
+      ]
     }
   ]
 }
