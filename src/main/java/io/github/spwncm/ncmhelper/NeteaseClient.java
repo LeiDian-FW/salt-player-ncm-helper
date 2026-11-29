@@ -521,15 +521,47 @@ public final class NeteaseClient {
     /** 获取歌曲下载地址（无版权/VIP 限制时返回 null） */
     public String songUrl(long songId, int br) throws IOException {
         for (int bitrate : new int[]{br, 320000, 128000}) {
-            Map<String, Object> d = getJson("https://music.163.com/api/song/enhance/player/url?ids=["
-                    + songId + "]&br=" + bitrate, true);
-            List<Object> data = Json.asList(d.get("data"));
-            if (data.isEmpty()) continue;
-            Map<String, Object> item = Json.asMap(data.get(0));
-            String url = Json.str(item, "url", "");
-            if (!url.isEmpty()) return url;
+            String url = brUrl(songId, bitrate);
+            if (url != null) return url;
         }
         return null;
+    }
+
+    /** 按音质设置获取下载地址：auto / lossless / high / hires */
+    public String songUrl(long songId, String quality) throws IOException {
+        String q = quality == null ? "auto" : quality.toLowerCase();
+        switch (q) {
+            case "lossless":
+                return brUrl(songId, 999000);
+            case "high": {
+                String url = brUrl(songId, 320000);
+                return url != null ? url : brUrl(songId, 128000);
+            }
+            case "hires": {
+                String url = levelUrl(songId, "hires");
+                return url != null ? url : brUrl(songId, 999000);
+            }
+            default:
+                return songUrl(songId, 999000);
+        }
+    }
+
+    private String brUrl(long songId, int bitrate) throws IOException {
+        Map<String, Object> d = getJson("https://music.163.com/api/song/enhance/player/url?ids=["
+                + songId + "]&br=" + bitrate, true);
+        List<Object> data = Json.asList(d.get("data"));
+        if (data.isEmpty()) return null;
+        String url = Json.str(Json.asMap(data.get(0)), "url", "");
+        return url.isEmpty() ? null : url;
+    }
+
+    private String levelUrl(long songId, String level) throws IOException {
+        Map<String, Object> d = getJson("https://music.163.com/api/song/enhance/player/url/v1?ids=["
+                + songId + "]&level=" + level + "&encodeType=flac", true);
+        List<Object> data = Json.asList(d.get("data"));
+        if (data.isEmpty()) return null;
+        String url = Json.str(Json.asMap(data.get(0)), "url", "");
+        return url.isEmpty() ? null : url;
     }
 
     /** 统一处理轮询响应 */

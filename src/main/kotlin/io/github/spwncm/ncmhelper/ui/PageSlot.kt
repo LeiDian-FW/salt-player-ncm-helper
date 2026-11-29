@@ -563,6 +563,8 @@ private fun EmbeddedPlaylistDetail(modifier: Modifier = Modifier) {
                 )
             }
             Spacer(Modifier.weight(1f))
+            ThemeAction("音质: " + NeteaseNativeUi.qualityLabel()) { NeteaseNativeUi.cycleQuality() }
+            Spacer(Modifier.width(4.dp))
             ThemeAction("全选") { NeteaseNativeUi.selectAllTracks() }
             Spacer(Modifier.width(4.dp))
             ThemeAction("清空") { NeteaseNativeUi.clearSelectedTracks() }

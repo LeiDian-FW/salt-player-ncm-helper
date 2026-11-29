@@ -214,6 +214,18 @@ public final class NeteaseUiBridge {
         t.start();
     }
 
+    /** 当前下载音质设置：auto / lossless / high / hires */
+    public static String quality() {
+        MainPlugin p = MainPlugin.instance();
+        return p == null ? "auto" : p.neteaseQuality();
+    }
+
+    /** 设置下载音质（会持久化到配置） */
+    public static void setQuality(String value) {
+        MainPlugin p = MainPlugin.instance();
+        if (p != null) p.setNeteaseQuality(value);
+    }
+
     /** 本地曲库根目录 */
     public static String libraryRoot() {
         MainPlugin p = MainPlugin.instance();
@@ -290,7 +302,7 @@ public final class NeteaseUiBridge {
                     sink.error("没有可下载的歌曲");
                     return;
                 }
-                NeteaseDownloader dl = new NeteaseDownloader(client, java.nio.file.Paths.get(p.neteaseLibraryPath()), p.historyRef());
+                NeteaseDownloader dl = new NeteaseDownloader(client, java.nio.file.Paths.get(p.neteaseLibraryPath()), p.historyRef()).quality(p.neteaseQuality());
                 dl.download(songs, limit, true, new NativeDownloadListener(sink));
             } catch (NeteaseClient.DownloadCancelled e) {
                 sink.error("已取消");

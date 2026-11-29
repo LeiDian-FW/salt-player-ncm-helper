@@ -223,6 +223,13 @@
           "on_click": "io.github.spwncm.ncmhelper.MainPlugin.onDownloadLikes"
         },
         {
+          "key": "netease.quality",
+          "type": "edittext",
+          "title": "下载音质",
+          "summary": "auto=自动（无损优先，拿不到自动降级）/ lossless=仅无损 / high=320k 优先 / hires=先尝试 Hi-Res",
+          "default_value": "auto"
+        },
+        {
           "key": "netease.limit",
           "type": "edittext",
           "title": "每次最多下载数",

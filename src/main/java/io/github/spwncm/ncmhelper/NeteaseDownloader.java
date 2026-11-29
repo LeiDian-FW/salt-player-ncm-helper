@@ -27,6 +27,8 @@ public final class NeteaseDownloader {
     private final Path library;
     private final History history;
 
+    private String quality = "auto";
+
     public NeteaseDownloader(NeteaseClient client, Path library, History history) {
         this.client = client;
         this.library = library;
@@ -34,6 +36,11 @@ public final class NeteaseDownloader {
     }
 
     /** 下载列表中的歌曲，最多 limit 首；返回 (成功, 跳过, 失败) */
+    public NeteaseDownloader quality(String q) {
+        this.quality = q == null ? "auto" : q;
+        return this;
+    }
+
     public int[] download(List<NeteaseClient.Song> songs, int limit, boolean writeTags,
                           Listener listener) {
         int ok = 0;
@@ -52,12 +59,15 @@ public final class NeteaseDownloader {
             if (listener != null) listener.onSong(index, total, s);
             String label = s.name + " - " + s.artistText();
             try {
-                String url = client.songUrl(s.id, 999000);
+                String url = client.songUrl(s.id, quality);
                 if (url == null || url.isBlank()) {
                     skip++;
-                    record("跳过", s, null, "无版权或需要 VIP/付费，无法下载");
-                    Log.info("跳过（无版权/需 VIP）: " + label);
-                    if (listener != null) listener.onResult("跳过", "无版权/需 VIP");
+                    String reason = "lossless".equalsIgnoreCase(quality)
+                            ? "无无损音源（已按「仅无损」设置跳过）"
+                            : "无版权或需要 VIP/付费，无法下载";
+                    record("跳过", s, null, reason);
+                    Log.info("跳过（" + reason + "）: " + label);
+                    if (listener != null) listener.onResult("跳过", reason);
                     sleep(250);
                     continue;
                 }

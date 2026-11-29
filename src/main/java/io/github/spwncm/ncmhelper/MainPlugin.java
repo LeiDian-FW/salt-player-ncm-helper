@@ -44,6 +44,7 @@ public class MainPlugin extends SpwPlugin {
     private volatile String neteaseKeyword = "";
     private volatile String neteaseCookie = "";
     private volatile String neteaseLibrary = "D:\\music";
+    private volatile String neteaseQuality = "auto";
 
     public MainPlugin(PluginContext pluginContext) {
         super(pluginContext);
@@ -159,6 +160,8 @@ public class MainPlugin extends SpwPlugin {
         neteasePlaylistId = cfgString("netease.playlist_id", "");
         neteaseKeyword = cfgString("netease.search_keyword", "");
         neteaseCookie = cfgString("netease.cookie", "");
+        String q = cfgString("netease.quality", "auto");
+        neteaseQuality = normalizeQuality(q);
         neteaseLibrary = lib.isBlank() ? "D:\\music" : lib;
 
         List<Path> sources = new ArrayList<>();
@@ -451,7 +454,7 @@ public class MainPlugin extends SpwPlugin {
                     toast(what + "：没有可下载的歌曲");
                     return;
                 }
-                NeteaseDownloader dl = new NeteaseDownloader(p.netease, library, p.history);
+                NeteaseDownloader dl = new NeteaseDownloader(p.netease, library, p.history).quality(p.neteaseQuality());
                 dl.download(songs, p.neteaseLimit, true, new DownloadListener(progress));
             } catch (Throwable e) {
                 Log.error(what + "失败: " + e);
@@ -557,6 +560,31 @@ public class MainPlugin extends SpwPlugin {
 
     public History historyRef() {
         return history;
+    }
+
+    public String neteaseQuality() {
+        return neteaseQuality;
+    }
+
+    public void setNeteaseQuality(String value) {
+        neteaseQuality = normalizeQuality(value);
+        if (config != null) {
+            config.set("netease.quality", neteaseQuality);
+            config.save();
+        }
+        Log.info("下载音质设置为: " + neteaseQuality);
+    }
+
+    private static String normalizeQuality(String value) {
+        if (value == null) return "auto";
+        switch (value.trim().toLowerCase()) {
+            case "lossless":
+            case "high":
+            case "hires":
+                return value.trim().toLowerCase();
+            default:
+                return "auto";
+        }
     }
 
     public String neteaseLibraryPath() {

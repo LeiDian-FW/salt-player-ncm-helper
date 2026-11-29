@@ -125,6 +125,7 @@ object NeteaseNativeUi {
     internal var confirmExisting by mutableStateOf<List<String>>(emptyList())
     private var pendingDownloadIndices: IntArray = intArrayOf()
     internal var libraryCount by mutableStateOf(0)
+    internal var quality by mutableStateOf("auto")
     internal var dlFraction by mutableStateOf(0f)
     internal var dlText by mutableStateOf("")
     internal var dlStats by mutableStateOf("")
@@ -361,7 +362,25 @@ object NeteaseNativeUi {
 
     internal fun refreshStatus() {
         status = NeteaseUiBridge.statusText()
+        quality = NeteaseUiBridge.quality()
         avatarToken++
+    }
+
+    private val QUALITY_ORDER = listOf("auto", "lossless", "high", "hires")
+
+    internal fun qualityLabel(): String = when (quality) {
+        "lossless" -> "无损"
+        "high" -> "320k"
+        "hires" -> "Hi-Res"
+        else -> "自动"
+    }
+
+    internal fun cycleQuality() {
+        val next = QUALITY_ORDER[(QUALITY_ORDER.indexOf(quality).coerceAtLeast(0) + 1) % QUALITY_ORDER.size]
+        quality = next
+        NeteaseUiBridge.setQuality(next)
+        message = "下载音质已切换为「" + qualityLabel() + "」"
+        Log.info("下载音质切换为 " + next)
     }
 
     /** 退出登录并刷新界面 */
