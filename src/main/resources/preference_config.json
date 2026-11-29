@@ -276,6 +276,13 @@
           "summary": "扫描曲库中显示为 JSON 的 .lrc，重新从网易云获取并改写；无歌词的会删除该 .lrc",
           "arrow_type": "none",
           "on_click": "io.github.spwncm.ncmhelper.MainPlugin.onRepairLyrics"
+        },
+        {
+          "type": "button",
+          "title": "补全缺失封面",
+          "summary": "扫描无内嵌封面的 FLAC/MP3，按歌名+歌手从网易云查找封面并写入（FLAC 图片块 / MP3 APIC）",
+          "arrow_type": "none",
+          "on_click": "io.github.spwncm.ncmhelper.MainPlugin.onRepairCovers"
         }
       ]
     }

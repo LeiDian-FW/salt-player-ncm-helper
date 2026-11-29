@@ -21,6 +21,10 @@ public final class TagWriter {
     }
 
     public static void write(Path audio, String title, String artist, String album) {
+        write(audio, title, artist, album, null);
+    }
+
+    public static void write(Path audio, String title, String artist, String album, byte[] cover) {
         try {
             byte[] head = new byte[4];
             try (var in = Files.newInputStream(audio)) {
@@ -28,9 +32,14 @@ public final class TagWriter {
             }
             if (head[0] == 'f' && head[1] == 'L' && head[2] == 'a' && head[3] == 'C') {
                 writeFlac(audio, title, artist, album);
+                if (cover != null && cover.length > 4 && !FlacCover.hasPicture(audio)) {
+                    Path tmp = audio.resolveSibling(audio.getFileName() + ".cover");
+                    FlacCover.embed(audio, tmp, cover, album);
+                    Files.move(tmp, audio, StandardCopyOption.REPLACE_EXISTING);
+                }
             } else if (head[0] == 'I' && head[1] == 'D' && head[2] == '3'
                     || (head[0] & 0xFF) == 0xFF) {
-                writeMp3(audio, title, artist, album);
+                writeMp3(audio, title, artist, album, cover);
             }
         } catch (Exception e) {
             Log.warn("写标签失败: " + audio.getFileName() + " -> " + e);
@@ -142,6 +151,10 @@ public final class TagWriter {
 
     // ---------------- MP3 ----------------
     private static void writeMp3(Path file, String title, String artist, String album) throws IOException {
+        writeMp3(file, title, artist, album, null);
+    }
+
+    private static void writeMp3(Path file, String title, String artist, String album, byte[] cover) throws IOException {
         long oldTagSize = 0;
         byte[] head = new byte[10];
         try (var in = Files.newInputStream(file)) {
@@ -152,7 +165,7 @@ public final class TagWriter {
                 oldTagSize = 10L + size;
             }
         }
-        byte[] tag = buildId3(title, artist, album);
+        byte[] tag = buildId3(title, artist, album, cover);
         Path tmp = file.resolveSibling(file.getFileName() + ".tagtmp");
         try (var in = Files.newInputStream(file);
              OutputStream out = new BufferedOutputStream(Files.newOutputStream(tmp), 1 << 20)) {
@@ -176,10 +189,15 @@ public final class TagWriter {
     }
 
     private static byte[] buildId3(String title, String artist, String album) throws IOException {
+        return buildId3(title, artist, album, null);
+    }
+
+    private static byte[] buildId3(String title, String artist, String album, byte[] cover) throws IOException {
         java.io.ByteArrayOutputStream frames = new java.io.ByteArrayOutputStream();
         addFrame(frames, "TIT2", title);
         addFrame(frames, "TPE1", artist);
         addFrame(frames, "TALB", album);
+        if (cover != null && cover.length > 4) addApic(frames, cover);
         byte[] body = frames.toByteArray();
         java.io.ByteArrayOutputStream tag = new java.io.ByteArrayOutputStream();
         tag.write('I');
@@ -195,6 +213,47 @@ public final class TagWriter {
         tag.write(size & 0x7F);
         tag.writeBytes(body);
         return tag.toByteArray();
+    }
+
+    /** 写入 APIC 封面帧（ID3v2.4，UTF-8 描述、image/jpeg 或 image/png） */
+    private static void addApic(java.io.ByteArrayOutputStream out, byte[] image) throws IOException {
+        String mime;
+        if ((image[0] & 0xFF) == 0xFF && (image[1] & 0xFF) == 0xD8) mime = "image/jpeg";
+        else if ((image[0] & 0xFF) == 0x89 && image[1] == 'P') mime = "image/png";
+        else return;
+        java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+        body.write(3);                                    // UTF-8
+        body.writeBytes(mime.getBytes(StandardCharsets.US_ASCII));
+        body.write(0);
+        body.write(3);                                    // 封面类型：front cover
+        body.write(0);                                    // 描述（UTF-8，空）
+        body.writeBytes(image);
+        byte[] data = body.toByteArray();
+        out.write("APIC".getBytes(StandardCharsets.US_ASCII));
+        out.write((data.length >> 21) & 0x7F);
+        out.write((data.length >> 14) & 0x7F);
+        out.write((data.length >> 7) & 0x7F);
+        out.write(data.length & 0x7F);
+        out.write(0);
+        out.write(0);
+        out.writeBytes(data);
+    }
+
+    /** MP3 是否已含 APIC 封面 */
+    public static boolean hasMp3Cover(Path file) {
+        try (RandomAccessFile raf = new RandomAccessFile(file.toFile(), "r")) {
+            byte[] head = new byte[10];
+            if (raf.read(head) < 10) return false;
+            if (head[0] != 'I' || head[1] != 'D' || head[2] != '3') return false;
+            int size = ((head[6] & 0x7F) << 21) | ((head[7] & 0x7F) << 14)
+                    | ((head[8] & 0x7F) << 7) | (head[9] & 0x7F);
+            byte[] tag = new byte[size];
+            raf.readFully(tag);
+            String text = new String(tag, StandardCharsets.ISO_8859_1);
+            return text.contains("APIC");
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private static void addFrame(java.io.ByteArrayOutputStream out, String id, String value)

@@ -303,6 +303,24 @@ public class MainPlugin extends SpwPlugin {
 
     /** 按文件内容哈希查找并清理真正重复的音频（同音频不同文件名也能识别） */
 
+
+    /** 为缺少内嵌封面的音频补全封面 */
+    public static void onRepairCovers() {
+        MainPlugin p = INSTANCE;
+        if (p == null) {
+            toast("插件尚未启用");
+            return;
+        }
+        toast("正在查找并补全封面，请稍候…");
+        Thread t = new Thread(() -> {
+            NeteaseCover cover = new NeteaseCover(p.dataDirRef().resolve("cover-cache"));
+            String result = CoverRepair.repairAll(java.nio.file.Paths.get(p.neteaseLibraryPath()), cover);
+            toast(result);
+        }, "cover-repair");
+        t.setDaemon(true);
+        t.start();
+    }
+
     /** 修复曲库中乱码的 .lrc（富文本 JSON） */
     public static void onRepairLyrics() {
         MainPlugin p = INSTANCE;

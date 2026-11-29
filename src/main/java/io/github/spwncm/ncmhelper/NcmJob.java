@@ -273,9 +273,10 @@ public final class NcmJob {
                 return null;
             }
 
-            boolean writeCover = "flac".equals(info.format) && info.cover.length > 2
-                    && (info.cover[0] & 0xFF) == 0xFF && (info.cover[1] & 0xFF) == 0xD8
-                    && !FlacCover.hasPicture(tempAudio);
+            boolean writeCover = info.cover != null && info.cover.length > 2
+                    && ((info.cover[0] & 0xFF) == 0xFF && (info.cover[1] & 0xFF) == 0xD8
+                        || (info.cover[0] & 0xFF) == 0x89 && info.cover[1] == 'P')
+                    && !("flac".equals(info.format) && FlacCover.hasPicture(tempAudio));
             if (writeCover) {
                 FlacCover.embed(tempAudio, tempOut, info.cover, info.album());
                 // 校验：内嵌封面后音频帧必须与原解密结果逐字节一致
