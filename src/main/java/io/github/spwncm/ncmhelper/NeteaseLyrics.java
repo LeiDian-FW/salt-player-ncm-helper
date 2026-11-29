@@ -28,9 +28,15 @@ public final class NeteaseLyrics {
     private static final Pattern TS = Pattern.compile("^\\[(\\d+:\\d+(?:\\.\\d+)?)]");
 
     private final Path cacheDir;
+    private final boolean translation;
 
     public NeteaseLyrics(Path cacheDir) {
+        this(cacheDir, true);
+    }
+
+    public NeteaseLyrics(Path cacheDir, boolean translation) {
         this.cacheDir = cacheDir;
+        this.translation = translation;
         try {
             Files.createDirectories(cacheDir);
         } catch (IOException ignored) {
@@ -106,8 +112,18 @@ public final class NeteaseLyrics {
         Map<String, Object> root = requestJson(url);
         String lrc = Json.str(Json.asMap(root.get("lrc")), "lyric", "");
         String tlyric = Json.str(Json.asMap(root.get("tlyric")), "lyric", "");
+        lrc = normalizeLyricText(lrc);
         if (lrc.isBlank()) return null;
-        return buildLrc(c, lrc, tlyric);
+        boolean hasReal = hasRealLyricLines(lrc);
+        if (!hasReal) {
+            // 纯音乐/仅制作信息：不输出 JSON 或纯 credit 行，改为明确提示
+            lrc = "[00:00.00]纯音乐，请欣赏";
+        }
+        String built = buildLrc(c, lrc, hasReal && translation ? tlyric : "");
+        if (built == null || built.isBlank()) return null;
+        // 兜底：产出若仍残留富文本 JSON，视为无有效歌词
+        if (built.contains("\"tx\"")) return null;
+        return built;
     }
 
     private Map<String, Object> requestJson(String url) throws IOException {
@@ -232,6 +248,74 @@ public final class NeteaseLyrics {
     }
 
     // ---------------- LRC 生成 ----------------
+    /** 网易云部分歌曲的 lyric 是逐行 JSON 富文本（{"t":0,"c":[{"tx":"作词: "},...]}），逐行转换为 LRC */
+    private static String normalizeLyricText(String raw) {
+        if (raw == null) return "";
+        StringBuilder sb = new StringBuilder();
+        for (String line : raw.split("\\R")) {
+            String trimmed = line.strip();
+            if (trimmed.isEmpty()) {
+                sb.append('\n');
+                continue;
+            }
+            if (trimmed.startsWith("{") && trimmed.contains("\"tx\"")) {
+                String converted = richJsonLineToLrc(trimmed);
+                if (converted != null && !converted.isEmpty()) sb.append(converted).append('\n');
+                continue;
+            }
+            sb.append(fixTimestamp(line)).append('\n');
+        }
+        return sb.toString().strip();
+    }
+
+    /** 单行富文本 JSON -> LRC 行（t 毫秒，拼接 c[].tx） */
+    private static String richJsonLineToLrc(String jsonLine) {
+        try {
+            Object root = Json.parse(jsonLine);
+            Object target = root;
+            if (root instanceof List<?> list) {
+                if (list.isEmpty()) return null;
+                target = list.get(0);
+            }
+            Map<String, Object> item = Json.asMap(target);
+            if (item.isEmpty()) return null;
+            long t = Json.lng(item, "t", -1);
+            StringBuilder text = new StringBuilder();
+            for (Object seg : Json.asList(item.get("c"))) {
+                text.append(Json.str(Json.asMap(seg), "tx", ""));
+            }
+            String content = text.toString().strip();
+            if (content.isEmpty()) return null;
+            long ms = Math.max(0, t);
+            long minutes = ms / 60_000;
+            long seconds = (ms % 60_000) / 1000;
+            long centis = (ms % 1000) / 10;
+            return String.format(Locale.ROOT, "[%02d:%02d.%02d]%s", minutes, seconds, centis, content);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 修正异常时间戳，如 [00:00.00-1] -> [00:00.00] */
+    private static String fixTimestamp(String line) {
+        return line.replaceAll("^(\\[(\\d+):(\\d+(?:\\.\\d+)?))-\\d+]", "$1]");
+    }
+
+    /** 是否含真正的歌词行（排除仅作词/作曲等元信息） */
+    private static boolean hasRealLyricLines(String lrc) {
+        for (String line : lrc.split("\\R")) {
+            var m = TS.matcher(line);
+            if (!m.find()) continue;
+            String text = line.substring(m.end()).strip();
+            if (text.isEmpty()) continue;
+            if (text.matches("^(作词|作曲|编曲|制作人|混音|母带|录音|监制|和声|吉他|贝斯|鼓|弦乐|OP|SP|发行|出品|策划|统筹|封面|视觉|演唱|词|曲)\\s*[:：].*$")) {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
     private static String buildLrc(Candidate c, String lrc, String tlyric) {
         StringBuilder sb = new StringBuilder();
         if (!c.name.isBlank()) sb.append("[ti:").append(c.name).append("]\n");
@@ -253,13 +337,20 @@ public final class NeteaseLyrics {
                 for (String line : body.split("\\R")) {
                     merged.append(line).append('\n');
                     var m = TS.matcher(line);
-                    if (m.find()) {
-                        String ts = m.group(1);
-                        for (String[] tr : parsed) {
-                            if (tr[0].equals(ts)) {
-                                merged.append('[').append(tr[0]).append(']').append(tr[1]).append('\n');
-                            }
+                    if (!m.find()) continue;
+                    long lineMs = parseTs(m.group(1));
+                    String bestText = null;
+                    long bestDiff = Long.MAX_VALUE;
+                    for (String[] tr : parsed) {
+                        long diff = Math.abs(parseTs(tr[0]) - lineMs);
+                        if (diff < bestDiff) {
+                            bestDiff = diff;
+                            bestText = tr[1];
                         }
+                    }
+                    // 时间差 300ms 以内视为同一句
+                    if (bestText != null && bestDiff <= 300) {
+                        merged.append('[').append(m.group(1)).append(']').append(bestText).append('\n');
                     }
                 }
                 body = merged.toString().strip();
@@ -273,7 +364,15 @@ public final class NeteaseLyrics {
     private String readCache(String key) {
         Path f = cacheDir.resolve(key + ".lrc");
         try {
-            if (Files.isRegularFile(f)) return Files.readString(f, StandardCharsets.UTF_8);
+            if (Files.isRegularFile(f)) {
+                String text = Files.readString(f, StandardCharsets.UTF_8);
+                // 旧版本可能把网易云富文本 JSON 直接写入缓存，视为无效并重新获取
+                if (text.contains("\"tx\"")) {
+                    Files.deleteIfExists(f);
+                    return null;
+                }
+                return text;
+            }
         } catch (IOException ignored) {
         }
         return null;
@@ -283,6 +382,17 @@ public final class NeteaseLyrics {
         try {
             Files.writeString(cacheDir.resolve(key + ".lrc"), content, StandardCharsets.UTF_8);
         } catch (IOException ignored) {
+        }
+    }
+
+    private static long parseTs(String ts) {
+        try {
+            String[] parts = ts.split(":");
+            long minutes = Long.parseLong(parts[0].trim());
+            double seconds = Double.parseDouble(parts[1].trim());
+            return (long) (minutes * 60_000 + seconds * 1000);
+        } catch (Exception e) {
+            return -1;
         }
     }
 

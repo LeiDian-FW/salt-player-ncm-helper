@@ -62,7 +62,7 @@ public class MainPlugin extends SpwPlugin {
                     + " | SPW " + getPluginContext().getSpwVersion()
                     + " | 渠道 " + getPluginContext().getSpwChannel());
 
-            lyricsService = new NeteaseLyrics(dataDir.resolve("lyrics-cache"));
+            lyricsService = new NeteaseLyrics(dataDir.resolve("lyrics-cache"), Boolean.TRUE.equals(cfgBool("lyrics.translation", true)));
             history = new History(dataDir, 30);
             netease = new NeteaseClient(dataDir);
             NeteaseUiBridge.bind(netease);
@@ -302,6 +302,23 @@ public class MainPlugin extends SpwPlugin {
 
 
     /** 按文件内容哈希查找并清理真正重复的音频（同音频不同文件名也能识别） */
+
+    /** 修复曲库中乱码的 .lrc（富文本 JSON） */
+    public static void onRepairLyrics() {
+        MainPlugin p = INSTANCE;
+        if (p == null || p.lyricsService == null) {
+            toast("插件尚未启用");
+            return;
+        }
+        toast("正在修复歌词，请稍候…");
+        Thread t = new Thread(() -> {
+            String result = LyricRepair.repairAll(java.nio.file.Paths.get(p.neteaseLibraryPath()), p.lyricsService);
+            toast(result);
+        }, "lyric-repair");
+        t.setDaemon(true);
+        t.start();
+    }
+
     public static void onHashDedupe() {
         MainPlugin p = INSTANCE;
         if (p == null) {

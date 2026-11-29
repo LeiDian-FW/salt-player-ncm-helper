@@ -81,6 +81,13 @@
           "title": "把歌词保存为 .lrc",
           "summary": "在音频同目录生成歌词文件，下次无需联网",
           "default_value": true
+        },
+        {
+          "key": "lyrics.translation",
+          "type": "switch",
+          "title": "歌词附带翻译",
+          "summary": "在线歌词有中文翻译时，一并写入 .lrc（同一句的时间戳后追加译文）",
+          "default_value": true
         }
       ]
     },
@@ -262,6 +269,13 @@
           "summary": "查看被移出的重复/清理文件，可手动还原或删除",
           "arrow_type": "none",
           "on_click": "io.github.spwncm.ncmhelper.MainPlugin.onOpenTrash"
+        },
+        {
+          "type": "button",
+          "title": "修复歌词乱码",
+          "summary": "扫描曲库中显示为 JSON 的 .lrc，重新从网易云获取并改写；无歌词的会删除该 .lrc",
+          "arrow_type": "none",
+          "on_click": "io.github.spwncm.ncmhelper.MainPlugin.onRepairLyrics"
         }
       ]
     }
