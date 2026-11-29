@@ -120,6 +120,11 @@ object NeteaseNativeUi {
     internal var detailTracks by mutableStateOf<List<NeteaseClient.Song>>(emptyList())
     internal var selectedTracks by mutableStateOf<Set<Int>>(emptySet())
     internal var loadingDetail by mutableStateOf(false)
+    // 本地曲库对比结果 + 已有曲目二次确认
+    internal var existingFlags by mutableStateOf<BooleanArray>(booleanArrayOf())
+    internal var confirmExisting by mutableStateOf<List<String>>(emptyList())
+    private var pendingDownloadIndices: IntArray = intArrayOf()
+    internal var libraryCount by mutableStateOf(0)
     internal var dlFraction by mutableStateOf(0f)
     internal var dlText by mutableStateOf("")
     internal var dlStats by mutableStateOf("")
@@ -649,6 +654,10 @@ object NeteaseNativeUi {
             try {
                 detailTracks = NeteaseUiBridge.playlistTracks(playlistId)
                 Log.info("歌单详情: " + title + " 共 " + detailTracks.size + " 首")
+                // 与本地曲库对比
+                existingFlags = NeteaseUiBridge.libraryFlags(detailTracks)
+                libraryCount = existingFlags.count { it }
+                Log.info("本地曲库对比: 曲库内 " + libraryCount + "/" + detailTracks.size + " 首")
                 loadTrackCovers(detailTracks)
             } catch (t: Throwable) {
                 message = "加载歌单失败: " + t.message
@@ -662,6 +671,15 @@ object NeteaseNativeUi {
         viewMode = "discover"
         detailTracks = emptyList()
         selectedTracks = emptySet()
+        existingFlags = booleanArrayOf()
+        confirmExisting = emptyList()
+        libraryCount = 0
+    }
+
+    /** 第 index 首是否已在本地曲库 */
+    internal fun isExisting(index: Int): Boolean {
+        val flags = existingFlags
+        return index >= 0 && index < flags.size && flags[index]
     }
 
     internal fun toggleTrack(index: Int) {
@@ -676,7 +694,7 @@ object NeteaseNativeUi {
         selectedTracks = emptySet()
     }
 
-    /** 下载勾选的曲目（不限数量） */
+    /** 下载勾选的曲目（不限数量）；已在本库的曲目先让用户确认 */
     internal fun downloadSelected() {
         if (selectedTracks.isEmpty()) {
             message = "请先勾选曲目"
@@ -686,13 +704,51 @@ object NeteaseNativeUi {
             message = "请先登录网易云（从剪贴板登录）"
             return
         }
+        val indices = selectedTracks.sorted().toIntArray()
+        val existing = indices.filter { isExisting(it) }
+        if (existing.isNotEmpty()) {
+            pendingDownloadIndices = indices
+            confirmExisting = existing.map { i ->
+                val track = detailTracks.getOrNull(i)
+                if (track == null) "第 " + (i + 1) + " 首" else track.name + " - " + track.artistText()
+            }
+            message = "已勾选 " + indices.size + " 首，其中 " + existing.size + " 首已在本地曲库"
+            return
+        }
+        doDownload(indices)
+    }
+
+    internal fun confirmDownloadAll() {
+        val indices = pendingDownloadIndices
+        confirmExisting = emptyList()
+        if (indices.isNotEmpty()) doDownload(indices)
+    }
+
+    internal fun confirmDownloadMissingOnly() {
+        val indices = pendingDownloadIndices.filter { !isExisting(it) }.toIntArray()
+        confirmExisting = emptyList()
+        if (indices.isEmpty()) {
+            message = "选中的曲目全部已在本地曲库，无需下载"
+            return
+        }
+        doDownload(indices)
+    }
+
+    internal fun cancelConfirm() {
+        confirmExisting = emptyList()
+    }
+
+    private fun doDownload(indices: IntArray) {
+        if (indices.isEmpty()) {
+            message = "没有可下载的曲目"
+            return
+        }
         dlActive = true
         dlVisible = true
         dlFraction = 0f
-        dlText = "准备下载 " + selectedTracks.size + " 首…"
+        dlText = "准备下载 " + indices.size + " 首…"
         dlStats = ""
         message = ""
-        val indices = selectedTracks.sorted().toIntArray()
         NeteaseUiBridge.downloadPicked(detailId, indices,
             object : NeteaseUiBridge.ProgressSink {
                 override fun status(text: String) { dlText = text }

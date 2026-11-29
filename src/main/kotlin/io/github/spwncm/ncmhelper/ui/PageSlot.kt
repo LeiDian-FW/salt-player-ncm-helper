@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -323,10 +324,59 @@ internal fun NeteaseEmbeddedPage() {
         if (NeteaseNativeUi.accountMenu) {
             AccountMenuOverlay()
         }
+        if (NeteaseNativeUi.confirmExisting.isNotEmpty()) {
+            ConfirmExistingOverlay()
+        }
     }
 }
 
 /** 账号信息弹层：头像、昵称、uid、退出登录 */
+/** 已有曲目确认：列出已在本地曲库的曲目，由用户决定是否下载 */
+@Composable
+private fun ConfirmExistingOverlay() {
+    val names = NeteaseNativeUi.confirmExisting
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+            .clickable { NeteaseNativeUi.cancelConfirm() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier
+                .width(420.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF1E1E1E).copy(alpha = 0.97f))
+                .clickable(enabled = false) {}
+                .padding(20.dp)
+        ) {
+            Text("部分曲目已在本地曲库", style = LocalTextStyle.current.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                color = Color.White)
+            Spacer(Modifier.height(6.dp))
+            Text("以下 " + names.size + " 首已存在于曲库目录，是否仍要下载？",
+                style = LocalTextStyle.current.copy(fontSize = 12.sp), color = Color.White.copy(alpha = 0.75f))
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.heightIn(max = 160.dp)) {
+                names.take(6).forEach { name ->
+                    Text("· " + name, style = LocalTextStyle.current.copy(fontSize = 12.sp),
+                        color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+                    Spacer(Modifier.height(3.dp))
+                }
+                if (names.size > 6) {
+                    Text("… 等共 " + names.size + " 首", style = LocalTextStyle.current.copy(fontSize = 11.sp),
+                        color = Color.White.copy(alpha = 0.6f))
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row {
+                MenuAction("全部下载") { NeteaseNativeUi.confirmDownloadAll() }
+                Spacer(Modifier.width(8.dp))
+                MenuAction("只下载缺失") { NeteaseNativeUi.confirmDownloadMissingOnly() }
+                Spacer(Modifier.width(8.dp))
+                MenuAction("取消") { NeteaseNativeUi.cancelConfirm() }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AccountMenuOverlay() {
     Box(
@@ -503,8 +553,11 @@ private fun EmbeddedPlaylistDetail(modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    (if (NeteaseNativeUi.detailTracks.isNotEmpty())
-                        NeteaseNativeUi.detailTracks.size.toString() + " 首" else "加载中…"),
+                    (if (NeteaseNativeUi.detailTracks.isNotEmpty()) {
+                        val total = NeteaseNativeUi.detailTracks.size
+                        val inLib = NeteaseNativeUi.libraryCount
+                        if (inLib > 0) "$total 首 · 曲库内 $inLib 首" else "$total 首"
+                    } else "加载中…"),
                     style = LocalTextStyle.current.copy(fontSize = 12.sp),
                     color = Color.White.copy(alpha = 0.7f)
                 )
@@ -577,6 +630,17 @@ private fun EmbeddedPlaylistDetail(modifier: Modifier = Modifier) {
                         style = LocalTextStyle.current.copy(fontSize = 13.sp),
                         color = Color.White, maxLines = 1, modifier = Modifier.weight(1f)
                     )
+                    if (NeteaseNativeUi.isExisting(index)) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(4.dp))
+                                .background(Color.White.copy(alpha = 0.20f))
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                        ) {
+                            Text("已在本库", style = LocalTextStyle.current.copy(fontSize = 10.sp),
+                                color = Color.White.copy(alpha = 0.9f))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text(formatDuration(track.duration),
                         style = LocalTextStyle.current.copy(fontSize = 11.sp),
                         color = Color.White.copy(alpha = 0.6f))

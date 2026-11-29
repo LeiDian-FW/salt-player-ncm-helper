@@ -214,6 +214,29 @@ public final class NeteaseUiBridge {
         t.start();
     }
 
+    /** 本地曲库根目录 */
+    public static String libraryRoot() {
+        MainPlugin p = MainPlugin.instance();
+        return p == null ? "" : p.neteaseLibraryPath();
+    }
+
+    /** 标记每首曲目是否已在本地曲库（阻塞，需在后台线程调用） */
+    public static boolean[] libraryFlags(java.util.List<NeteaseClient.Song> tracks) {
+        boolean[] flags = new boolean[tracks.size()];
+        try {
+            MainPlugin p = MainPlugin.instance();
+            java.nio.file.Path root = java.nio.file.Paths.get(
+                    p == null ? "" : p.neteaseLibraryPath());
+            java.util.Set<String> keys = LocalLibrary.keys(root);
+            for (int i = 0; i < tracks.size(); i++) {
+                NeteaseClient.Song song = tracks.get(i);
+                flags[i] = LocalLibrary.contains(keys, song.name, song.artistText());
+            }
+        } catch (Throwable ignored) {
+        }
+        return flags;
+    }
+
     /** 歌单曲目列表（阻塞，调用方需在后台线程） */
     public static java.util.List<NeteaseClient.Song> playlistTracks(long playlistId) throws Exception {
         NeteaseClient c = client;
