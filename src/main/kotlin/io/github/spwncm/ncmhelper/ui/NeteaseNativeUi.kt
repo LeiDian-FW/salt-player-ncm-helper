@@ -127,6 +127,8 @@ object NeteaseNativeUi {
     internal var libraryCount by mutableStateOf(0)
     internal var quality by mutableStateOf("auto")
     internal var confirmCleanup by mutableStateOf(false)
+    internal var trashInfo by mutableStateOf("")
+    internal var confirmTrash by mutableStateOf("") // "" / restore / purge
     internal var dlFraction by mutableStateOf(0f)
     internal var dlText by mutableStateOf("")
     internal var dlStats by mutableStateOf("")
@@ -714,6 +716,50 @@ object NeteaseNativeUi {
                 libraryCount = 0
             } catch (t: Throwable) {
                 message = "清理失败: " + t.message
+            }
+        }.start()
+    }
+
+    /** 读取回收目录概况 */
+    internal fun loadTrashInfo() {
+        Thread {
+            trashInfo = NeteaseUiBridge.trashSummary()
+        }.start()
+    }
+
+    internal fun requestRestore() {
+        confirmTrash = "restore"
+    }
+
+    internal fun requestPurge() {
+        confirmTrash = "purge"
+    }
+
+    internal fun cancelTrash() {
+        confirmTrash = ""
+    }
+
+    internal fun doTrashAction() {
+        val action = confirmTrash
+        confirmTrash = ""
+        if (action.isEmpty()) return
+        message = if (action == "restore") "正在恢复…" else "正在删除回收目录…"
+        Thread {
+            try {
+                val result = if (action == "restore") {
+                    NeteaseUiBridge.restoreLastCleanup()
+                } else {
+                    NeteaseUiBridge.purgeTrash()
+                }
+                message = result
+                Log.info("回收目录操作(" + action + "): " + result)
+                trashInfo = NeteaseUiBridge.trashSummary()
+                if (action == "restore") {
+                    existingFlags = booleanArrayOf()
+                    libraryCount = 0
+                }
+            } catch (t: Throwable) {
+                message = "操作失败: " + t.message
             }
         }.start()
     }

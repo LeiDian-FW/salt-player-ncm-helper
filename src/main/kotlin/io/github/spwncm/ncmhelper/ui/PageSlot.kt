@@ -330,11 +330,55 @@ internal fun NeteaseEmbeddedPage() {
         if (NeteaseNativeUi.confirmCleanup) {
             ConfirmCleanupOverlay()
         }
+        if (NeteaseNativeUi.confirmTrash.isNotEmpty()) {
+            ConfirmTrashOverlay()
+        }
     }
 }
 
 /** 账号信息弹层：头像、昵称、uid、退出登录 */
 /** 已有曲目确认：列出已在本地曲库的曲目，由用户决定是否下载 */
+/** 回收目录确认：恢复 / 彻底删除 */
+@Composable
+private fun ConfirmTrashOverlay() {
+    val purge = NeteaseNativeUi.confirmTrash == "purge"
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+            .clickable { NeteaseNativeUi.cancelTrash() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.width(420.dp).clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF1E1E1E).copy(alpha = 0.97f))
+                .clickable(enabled = false) {}
+                .padding(20.dp)
+        ) {
+            Text(
+                if (purge) "彻底删除回收目录" else "恢复上次清理",
+                style = LocalTextStyle.current.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                color = Color.White
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (purge) "将永久删除回收目录中的全部文件，无法恢复。确定继续？"
+                else "将把最近一次清理的文件移回原位置（已存在的文件会跳过）。确定继续？",
+                style = LocalTextStyle.current.copy(fontSize = 12.sp), color = Color.White.copy(alpha = 0.8f)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(NeteaseNativeUi.trashInfo, style = LocalTextStyle.current.copy(fontSize = 11.sp),
+                color = Color.White.copy(alpha = 0.6f))
+            Spacer(Modifier.height(14.dp))
+            Row {
+                MenuAction(if (purge) "永久删除" else "开始恢复", danger = purge) {
+                    NeteaseNativeUi.doTrashAction()
+                }
+                Spacer(Modifier.width(8.dp))
+                MenuAction("取消") { NeteaseNativeUi.cancelTrash() }
+            }
+        }
+    }
+}
+
 /** 清理已下载确认 */
 @Composable
 private fun ConfirmCleanupOverlay() {
@@ -470,7 +514,14 @@ private fun AccountMenuOverlay() {
                 NeteaseNativeUi.accountMenu = false
                 NeteaseNativeUi.switchTab("mine")
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(NeteaseNativeUi.trashInfo, style = LocalTextStyle.current.copy(fontSize = 11.sp),
+                color = Color.White.copy(alpha = 0.6f))
+            Spacer(Modifier.height(6.dp))
+            MenuAction("恢复上次清理") { NeteaseNativeUi.requestRestore() }
+            Spacer(Modifier.height(6.dp))
+            MenuAction("彻底删除回收目录", danger = true) { NeteaseNativeUi.requestPurge() }
+            Spacer(Modifier.height(10.dp))
             MenuAction("退出登录", danger = true) { NeteaseNativeUi.logoutAccount() }
             Spacer(Modifier.height(8.dp))
             MenuAction("关闭") { NeteaseNativeUi.accountMenu = false }
@@ -545,7 +596,10 @@ private fun AccountAvatar() {
             .size(30.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.18f))
-            .clickable { NeteaseNativeUi.openAccountMenu() },
+            .clickable {
+                NeteaseNativeUi.openAccountMenu()
+                NeteaseNativeUi.loadTrashInfo()
+            },
         contentAlignment = Alignment.Center
     ) {
         if (bitmap != null) {

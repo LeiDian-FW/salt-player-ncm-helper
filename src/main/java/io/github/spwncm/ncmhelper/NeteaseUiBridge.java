@@ -311,6 +311,27 @@ public final class NeteaseUiBridge {
         }
     }
 
+    /** 回收目录概况 */
+    public static String trashSummary() {
+        MainPlugin p = MainPlugin.instance();
+        if (p == null) return "插件未就绪";
+        return TrashBin.summary(java.nio.file.Paths.get(p.neteaseLibraryPath()));
+    }
+
+    /** 恢复最近一次清理 */
+    public static String restoreLastCleanup() {
+        MainPlugin p = MainPlugin.instance();
+        if (p == null) return "插件未就绪";
+        return TrashBin.restoreLast(java.nio.file.Paths.get(p.neteaseLibraryPath()));
+    }
+
+    /** 彻底删除回收目录 */
+    public static String purgeTrash() {
+        MainPlugin p = MainPlugin.instance();
+        if (p == null) return "插件未就绪";
+        return TrashBin.purge(java.nio.file.Paths.get(p.neteaseLibraryPath()));
+    }
+
     /** 歌单曲目列表（阻塞，调用方需在后台线程） */
     public static java.util.List<NeteaseClient.Song> playlistTracks(long playlistId) throws Exception {
         NeteaseClient c = client;
