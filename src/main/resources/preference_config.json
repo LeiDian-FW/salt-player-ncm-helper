@@ -251,6 +251,13 @@
         },
         {
           "type": "button",
+          "title": "清理重复（按文件哈希）",
+          "summary": "按文件内容 SHA-256 判断真正重复：同音频不同文件名也能识别；保留一份，其余移入回收目录",
+          "arrow_type": "none",
+          "on_click": "io.github.spwncm.ncmhelper.MainPlugin.onHashDedupe"
+        },
+        {
+          "type": "button",
           "title": "打开回收目录",
           "summary": "查看被移出的重复/清理文件，可手动还原或删除",
           "arrow_type": "none",

@@ -300,6 +300,45 @@ public class MainPlugin extends SpwPlugin {
         scan.start();
     }
 
+
+    /** 按文件内容哈希查找并清理真正重复的音频（同音频不同文件名也能识别） */
+    public static void onHashDedupe() {
+        MainPlugin p = INSTANCE;
+        if (p == null) {
+            toast("插件尚未启用");
+            return;
+        }
+        toast("正在计算文件哈希，大曲库可能需要一些时间…");
+        Thread scan = new Thread(() -> {
+            try {
+                java.nio.file.Path root = java.nio.file.Paths.get(p.neteaseLibraryPath());
+                java.util.List<DedupeLibrary.Group> groups = HashDedupe.scan(root);
+                long[] st = DedupeLibrary.stats(groups);
+                if (groups.isEmpty()) {
+                    toast("没有发现内容完全相同的音频文件");
+                    return;
+                }
+                String msg = "发现 " + groups.size() + " 组内容完全相同的音频，共 " + st[0] + " 个多余文件（"
+                        + (st[1] / 1024 / 1024) + " MB）。\n\n将把它们移入回收目录（可恢复），是否继续？";
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    int choice = javax.swing.JOptionPane.showConfirmDialog(null, msg, "按哈希清理重复",
+                            javax.swing.JOptionPane.YES_NO_OPTION, javax.swing.JOptionPane.QUESTION_MESSAGE);
+                    if (choice != javax.swing.JOptionPane.YES_OPTION) return;
+                    Thread work = new Thread(() -> {
+                        String result = DedupeLibrary.removeDuplicates(root, groups);
+                        toast(result);
+                    }, "hash-dedupe-work");
+                    work.setDaemon(true);
+                    work.start();
+                });
+            } catch (Exception e) {
+                toast("哈希扫描失败: " + e);
+            }
+        }, "hash-dedupe-scan");
+        scan.setDaemon(true);
+        scan.start();
+    }
+
     public static void onOpenTrash() {
         MainPlugin p = INSTANCE;
         if (p == null) {

@@ -25,7 +25,7 @@ public final class DedupeLibrary {
         public final String key;
         public final List<Path> files;
 
-        Group(String key, List<Path> files) {
+        public Group(String key, List<Path> files) {
             this.key = key;
             this.files = files;
         }
