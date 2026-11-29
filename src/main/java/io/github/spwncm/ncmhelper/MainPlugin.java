@@ -262,6 +262,79 @@ public class MainPlugin extends SpwPlugin {
     }
 
     /** 配置页「立即处理一次」按钮入口 */
+
+    /** 导入 NCM 文件（可多选）：解密并按 歌手/专辑 归档到音乐库，支持 Hi-Res 母带 */
+    public static void onImportNcm() {
+        MainPlugin p = INSTANCE;
+        if (p == null) {
+            toast("插件尚未启用");
+            return;
+        }
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            javax.swing.JFileChooser chooser = new javax.swing.JFileChooser();
+            chooser.setDialogTitle("选择要导入的 NCM 文件（可多选）");
+            chooser.setMultiSelectionEnabled(true);
+            chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("网易云 NCM (*.ncm)", "ncm"));
+            if (chooser.showOpenDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) return;
+            java.io.File[] selectedFiles = chooser.getSelectedFiles();
+            if ((selectedFiles == null || selectedFiles.length == 0) && chooser.getSelectedFile() != null) {
+                selectedFiles = new java.io.File[]{chooser.getSelectedFile()};
+            }
+            if (selectedFiles == null || selectedFiles.length == 0) return;
+            final java.io.File[] files = selectedFiles;
+            Thread t = new Thread(() -> {
+                int ok = 0;
+                int fail = 0;
+                for (java.io.File f : files) {
+                    try {
+                        importNcmOne(p, f.toPath());
+                        ok++;
+                    } catch (Exception e) {
+                        fail++;
+                        Log.warn("导入 NCM 失败: " + f.getName() + " -> " + e);
+                    }
+                }
+                toast("导入完成：成功 " + ok + "，失败 " + fail);
+            }, "ncm-import");
+            t.setDaemon(true);
+            t.start();
+        });
+    }
+
+    private static void importNcmOne(MainPlugin p, java.nio.file.Path src) throws Exception {
+        NcmDecoder.NcmInfo info = NcmDecoder.inspect(src);
+        String fmt = info.format == null || info.format.isBlank() ? "flac" : info.format;
+        java.nio.file.Path library = java.nio.file.Paths.get(p.neteaseLibraryPath());
+        String rel = Organizer.planRelative(info.title(), info.artist(), info.album(), "." + fmt);
+        java.nio.file.Path dir = library.resolve(rel).getParent();
+        java.nio.file.Files.createDirectories(dir);
+        java.nio.file.Path target = Organizer.safeTarget(dir, library.resolve(rel).getFileName().toString());
+        java.nio.file.Path tmp = target.resolveSibling(target.getFileName() + ".part");
+        NcmDecoder.decryptTo(src, info, tmp);
+        boolean placed = false;
+        if (info.cover != null && info.cover.length > 0 && "flac".equalsIgnoreCase(fmt)) {
+            try {
+                FlacCover.embed(tmp, target, info.cover, "Cover");
+                placed = true;
+            } catch (Exception ignored) {
+            }
+        }
+        if (!placed) {
+            java.nio.file.Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        try {
+            java.nio.file.Files.deleteIfExists(tmp);
+        } catch (Exception ignored) {
+        }
+        TagWriter.write(target, info.title(), info.artist(), info.album());
+        long size = java.nio.file.Files.size(target);
+        if (p.historyRef() != null) {
+            p.historyRef().add(new History.Record(System.currentTimeMillis(), "导入", info.title(),
+                    info.artist(), target.toString(), fmt, size, "NCM 导入（含封面）"));
+        }
+        Log.info("导入 NCM: " + info.title() + " - " + info.artist() + " -> " + target.getFileName());
+    }
+
     public static void onRunNow() {
         MainPlugin p = INSTANCE;
         if (p == null || p.job == null) {

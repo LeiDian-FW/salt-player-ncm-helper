@@ -235,6 +235,13 @@
           "title": "每次最多下载数",
           "summary": "只能填写 1-50 的整数（仅数字），例如 10",
           "default_value": "10"
+        },
+        {
+          "type": "button",
+          "title": "导入 NCM 文件",
+          "summary": "选择官方客户端下载的 NCM（支持 Hi-Res 母带），解密并归档到音乐库",
+          "arrow_type": "none",
+          "on_click": "io.github.spwncm.ncmhelper.MainPlugin.onImportNcm"
         }
       ]
     }
