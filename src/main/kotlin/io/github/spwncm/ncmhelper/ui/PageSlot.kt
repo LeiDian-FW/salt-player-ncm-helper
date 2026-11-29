@@ -327,11 +327,49 @@ internal fun NeteaseEmbeddedPage() {
         if (NeteaseNativeUi.confirmExisting.isNotEmpty()) {
             ConfirmExistingOverlay()
         }
+        if (NeteaseNativeUi.confirmCleanup) {
+            ConfirmCleanupOverlay()
+        }
     }
 }
 
 /** 账号信息弹层：头像、昵称、uid、退出登录 */
 /** 已有曲目确认：列出已在本地曲库的曲目，由用户决定是否下载 */
+/** 清理已下载确认 */
+@Composable
+private fun ConfirmCleanupOverlay() {
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+            .clickable { NeteaseNativeUi.cancelCleanup() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.width(420.dp).clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF1E1E1E).copy(alpha = 0.97f))
+                .clickable(enabled = false) {}
+                .padding(20.dp)
+        ) {
+            Text("清理歌单内已下载的音乐", style = LocalTextStyle.current.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                color = Color.White)
+            Spacer(Modifier.height(8.dp))
+            Text("将把本歌单中已在本地曲库的 " + NeteaseNativeUi.libraryCount + " 首曲目移入回收目录：",
+                style = LocalTextStyle.current.copy(fontSize = 12.sp), color = Color.White.copy(alpha = 0.8f))
+            Spacer(Modifier.height(6.dp))
+            Text("D:\\music\\.ncm-helper-trash\\<时间戳>\\",
+                style = LocalTextStyle.current.copy(fontSize = 11.sp), color = Color.White.copy(alpha = 0.6f))
+            Spacer(Modifier.height(8.dp))
+            Text("文件不会被永久删除，可随时从回收目录恢复。",
+                style = LocalTextStyle.current.copy(fontSize = 12.sp), color = Color.White.copy(alpha = 0.75f))
+            Spacer(Modifier.height(14.dp))
+            Row {
+                MenuAction("执行清理", danger = true) { NeteaseNativeUi.doCleanup() }
+                Spacer(Modifier.width(8.dp))
+                MenuAction("取消") { NeteaseNativeUi.cancelCleanup() }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ConfirmExistingOverlay() {
     val names = NeteaseNativeUi.confirmExisting
@@ -571,6 +609,10 @@ private fun EmbeddedPlaylistDetail(modifier: Modifier = Modifier) {
             Spacer(Modifier.width(4.dp))
             ThemeAction("下载选中（" + NeteaseNativeUi.selectedTracks.size + "）") {
                 NeteaseNativeUi.downloadSelected()
+            }
+            Spacer(Modifier.width(4.dp))
+            ThemeAction("清理已下载（" + NeteaseNativeUi.libraryCount + "）") {
+                NeteaseNativeUi.requestCleanup()
             }
         }
         if (NeteaseNativeUi.message.isNotEmpty()) {

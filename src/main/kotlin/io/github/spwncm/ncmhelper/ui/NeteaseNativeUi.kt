@@ -126,6 +126,7 @@ object NeteaseNativeUi {
     private var pendingDownloadIndices: IntArray = intArrayOf()
     internal var libraryCount by mutableStateOf(0)
     internal var quality by mutableStateOf("auto")
+    internal var confirmCleanup by mutableStateOf(false)
     internal var dlFraction by mutableStateOf(0f)
     internal var dlText by mutableStateOf("")
     internal var dlStats by mutableStateOf("")
@@ -682,6 +683,37 @@ object NeteaseNativeUi {
                 message = "加载歌单失败: " + t.message
             } finally {
                 loadingDetail = false
+            }
+        }.start()
+    }
+
+    /** 请求清理歌单内已下载的曲目（先确认） */
+    internal fun requestCleanup() {
+        if (libraryCount == 0) {
+            message = "本歌单没有已下载的曲目"
+            return
+        }
+        confirmCleanup = true
+    }
+
+    internal fun cancelCleanup() {
+        confirmCleanup = false
+    }
+
+    /** 执行清理：把已下载曲目移入回收目录（可恢复） */
+    internal fun doCleanup() {
+        confirmCleanup = false
+        val id = detailId
+        message = "正在清理已下载曲目…"
+        Thread {
+            try {
+                val result = NeteaseUiBridge.cleanupPlaylist(id)
+                message = result
+                Log.info("清理结果: " + result)
+                existingFlags = booleanArrayOf()
+                libraryCount = 0
+            } catch (t: Throwable) {
+                message = "清理失败: " + t.message
             }
         }.start()
     }

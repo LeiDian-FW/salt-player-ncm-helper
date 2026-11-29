@@ -15,6 +15,7 @@ public final class LocalLibrary {
             "flac", "mp3", "m4a", "wav", "ogg", "ape", "wv", "aac", "opus", "wma", "dsf", "dff");
 
     private static volatile Set<String> cachedKeys = Set.of();
+    private static volatile java.util.Map<String, java.util.List<Path>> cachedFiles = java.util.Map.of();
     private static volatile long cachedAt = 0L;
     private static volatile String cachedRoot = "";
 
@@ -35,7 +36,8 @@ public final class LocalLibrary {
     }
 
     /** 从文件名解析「歌手 - 标题」 */
-    private static void addFromFileName(String name, Set<String> keys) {
+    private static void addFromFileName(String name, Set<String> keys,
+                                        java.util.Map<String, java.util.List<Path>> files, Path path) {
         int dot = name.lastIndexOf('.');
         String base = dot > 0 ? name.substring(0, dot) : name;
         String title = base;
@@ -49,6 +51,41 @@ public final class LocalLibrary {
         if (nt.isEmpty()) return;
         keys.add(nt + "|" + normalize(artist));
         keys.add(nt + "|");
+        if (files != null) {
+            files.computeIfAbsent(nt + "|" + normalize(artist), k -> new java.util.ArrayList<>()).add(path);
+            files.computeIfAbsent(nt + "|", k -> new java.util.ArrayList<>()).add(path);
+        }
+    }
+
+    /** 文件路径索引（同一归一化键可对应多个文件） */
+    public static java.util.Map<String, java.util.List<Path>> filesIndex(Path root) {
+        String rootText = root == null ? "" : root.toString();
+        long now = System.currentTimeMillis();
+        java.util.Map<String, java.util.List<Path>> current = cachedFiles;
+        if (!current.isEmpty() && rootText.equals(cachedRoot) && now - cachedAt < 60_000L) {
+            return current;
+        }
+        java.util.Map<String, java.util.List<Path>> files = new java.util.HashMap<>();
+        if (root != null && Files.isDirectory(root)) {
+            try (Stream<Path> stream = Files.walk(root, 8)) {
+                stream.limit(80_000).forEach(p -> {
+                    if (!Files.isRegularFile(p)) return;
+                    if (p.toString().contains(".ncm-helper-trash")) return;
+                    String name = p.getFileName().toString();
+                    int dot = name.lastIndexOf('.');
+                    if (dot <= 0) return;
+                    String ext = name.substring(dot + 1).toLowerCase(Locale.ROOT);
+                    if (!AUDIO_EXT.contains(ext)) return;
+                    addFromFileName(name, new HashSet<>(), files, p);
+                });
+            } catch (IOException ignored) {
+            }
+        }
+        cachedFiles = files;
+        cachedAt = now;
+        cachedRoot = rootText;
+        cachedKeys = files.keySet();
+        return files;
     }
 
     /** 扫描曲库根目录（结果缓存 60 秒） */
@@ -69,7 +106,7 @@ public final class LocalLibrary {
                     if (dot <= 0) return;
                     String ext = name.substring(dot + 1).toLowerCase(Locale.ROOT);
                     if (!AUDIO_EXT.contains(ext)) return;
-                    addFromFileName(name, keys);
+                    addFromFileName(name, keys, null, null);
                 });
             } catch (IOException ignored) {
             }

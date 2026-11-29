@@ -249,6 +249,68 @@ public final class NeteaseUiBridge {
         return flags;
     }
 
+    /** 把歌单里已下载的曲目移入回收目录（可恢复），返回执行结果描述 */
+    public static String cleanupPlaylist(long playlistId) {
+        MainPlugin p = MainPlugin.instance();
+        if (p == null) return "插件未就绪";
+        try {
+            NeteaseClient c = client;
+            if (c == null) return "插件未就绪";
+            java.util.List<NeteaseClient.Song> tracks = c.playlist(playlistId);
+            java.nio.file.Path root = java.nio.file.Paths.get(p.neteaseLibraryPath());
+            java.util.Map<String, java.util.List<java.nio.file.Path>> index = LocalLibrary.filesIndex(root);
+            java.util.LinkedHashSet<java.nio.file.Path> files = new java.util.LinkedHashSet<>();
+            for (NeteaseClient.Song s : tracks) {
+                java.util.List<java.nio.file.Path> hit = index.get(LocalLibrary.normalize(s.name) + "|" + LocalLibrary.normalize(s.artistText()));
+                if (hit == null) hit = index.get(LocalLibrary.normalize(s.name) + "|");
+                if (hit != null) files.addAll(hit);
+            }
+            if (files.isEmpty()) return "本歌单没有已下载的曲目";
+            String stamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss").format(new java.util.Date());
+            java.nio.file.Path trash = root.resolve(".ncm-helper-trash").resolve(stamp);
+            long bytes = 0;
+            int moved = 0;
+            int lyrics = 0;
+            java.util.List<String> movedRel = new java.util.ArrayList<>();
+            for (java.nio.file.Path f : files) {
+                if (!java.nio.file.Files.isRegularFile(f)) continue;
+                java.nio.file.Path rel = root.relativize(f);
+                java.nio.file.Path dest = trash.resolve(rel);
+                java.nio.file.Files.createDirectories(dest.getParent());
+                bytes += java.nio.file.Files.size(f);
+                java.nio.file.Files.move(f, dest, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                movedRel.add(rel.toString());
+                moved++;
+                for (String ext : new String[]{".lrc", ".LRC"}) {
+                    java.nio.file.Path sc = f.resolveSibling(f.getFileName().toString().replaceAll("\\.[^.]+$", "") + ext);
+                    if (java.nio.file.Files.isRegularFile(sc)) {
+                        java.nio.file.Path sd = trash.resolve(root.relativize(sc));
+                        java.nio.file.Files.createDirectories(sd.getParent());
+                        java.nio.file.Files.move(sc, sd, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        lyrics++;
+                        break;
+                    }
+                }
+            }
+            java.nio.file.Files.createDirectories(trash);
+            StringBuilder manifest = new StringBuilder();
+            manifest.append("{\"playlistId\":").append(playlistId)
+                    .append(",\"time\":\"").append(stamp).append("\",\"files\":[");
+            for (int i = 0; i < movedRel.size(); i++) {
+                if (i > 0) manifest.append(',');
+                manifest.append('"').append(movedRel.get(i).replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
+            }
+            manifest.append("]}");
+            java.nio.file.Files.writeString(trash.resolve("_manifest.json"), manifest.toString());
+            String summary = "已移出 " + moved + " 个文件（" + (bytes / 1024 / 1024) + " MB），歌词 " + lyrics + " 个";
+            Log.info("清理歌单: " + summary + " -> " + trash);
+            return summary + "；回收目录: " + trash;
+        } catch (Throwable t) {
+            Log.warn("清理歌单失败: " + t);
+            return "清理失败: " + t;
+        }
+    }
+
     /** 歌单曲目列表（阻塞，调用方需在后台线程） */
     public static java.util.List<NeteaseClient.Song> playlistTracks(long playlistId) throws Exception {
         NeteaseClient c = client;
