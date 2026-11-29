@@ -59,7 +59,9 @@ public final class NeteaseDownloader {
             if (listener != null) listener.onSong(index, total, s);
             String label = s.name + " - " + s.artistText();
             try {
-                String url = client.songUrl(s.id, quality);
+                NeteaseClient.UrlInfo info = client.songUrlInfo(s.id, quality);
+                String url = info.url;
+                if (info.ok()) Log.info("实际音质: " + label + " -> " + info.describe());
                 if (url == null || url.isBlank()) {
                     skip++;
                     String reason = "lossless".equalsIgnoreCase(quality)
@@ -92,7 +94,7 @@ public final class NeteaseDownloader {
                         () -> isCancelled(listener));
                 if (writeTags) TagWriter.write(dest, s.name, s.artistText(), s.album);
                 ok++;
-                record("成功", s, dest, "网易云下载 " + (bytes / 1024) + " KB");
+                record("成功", s, dest, "网易云下载 " + (bytes / 1024) + " KB · " + info.describe());
                 Log.info("下载完成: " + label + " -> " + rel);
                 if (listener != null) listener.onResult("成功", rel);
                 sleep(350);

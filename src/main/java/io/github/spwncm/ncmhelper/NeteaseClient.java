@@ -527,6 +527,85 @@ public final class NeteaseClient {
         return null;
     }
 
+    /** 下载地址与真实音质信息 */
+    public static final class UrlInfo {
+        public final String url;
+        public final String level;
+        public final String type;
+        public final long br;
+        public final long sr;
+        public final long size;
+
+        UrlInfo(String url, String level, String type, long br, long sr, long size) {
+            this.url = url;
+            this.level = level;
+            this.type = type;
+            this.br = br;
+            this.sr = sr;
+            this.size = size;
+        }
+
+        public boolean ok() {
+            return url != null && !url.isEmpty();
+        }
+
+        public String describe() {
+            return (level == null ? "?" : level) + "/" + (type == null ? "?" : type)
+                    + " " + (br / 1000) + "kbps"
+                    + (sr > 0 ? " " + sr + "Hz" : "")
+                    + (size > 0 ? " " + (size / 1024 / 1024) + "MB" : "");
+        }
+    }
+
+    /** 按音质设置获取下载地址与音质信息 */
+    public UrlInfo songUrlInfo(long songId, String quality) throws IOException {
+        String q = quality == null ? "auto" : quality.toLowerCase();
+        switch (q) {
+            case "lossless":
+                return brInfo(songId, 999000);
+            case "high": {
+                UrlInfo info = brInfo(songId, 320000);
+                return info.ok() ? info : brInfo(songId, 128000);
+            }
+            case "hires": {
+                UrlInfo info = levelInfo(songId, "hires");
+                if (info.ok()) return info;
+                info = levelInfo(songId, "jymaster");
+                if (info.ok()) return info;
+                return brInfo(songId, 999000);
+            }
+            default: {
+                UrlInfo info = brInfo(songId, 999000);
+                if (info.ok()) return info;
+                info = brInfo(songId, 320000);
+                if (info.ok()) return info;
+                return brInfo(songId, 128000);
+            }
+        }
+    }
+
+    private UrlInfo brInfo(long songId, int bitrate) throws IOException {
+        Map<String, Object> d = getJson("https://music.163.com/api/song/enhance/player/url?ids=["
+                + songId + "]&br=" + bitrate, true);
+        List<Object> data = Json.asList(d.get("data"));
+        if (data.isEmpty()) return new UrlInfo(null, null, null, 0, 0, 0);
+        Map<String, Object> item = Json.asMap(data.get(0));
+        return new UrlInfo(Json.str(item, "url", ""), Json.str(item, "level", ""),
+                Json.str(item, "type", ""), Json.lng(item, "br", 0),
+                Json.lng(item, "sr", 0), Json.lng(item, "size", 0));
+    }
+
+    private UrlInfo levelInfo(long songId, String level) throws IOException {
+        Map<String, Object> d = getJson("https://music.163.com/api/song/enhance/player/url/v1?ids=["
+                + songId + "]&level=" + level + "&encodeType=flac", true);
+        List<Object> data = Json.asList(d.get("data"));
+        if (data.isEmpty()) return new UrlInfo(null, null, null, 0, 0, 0);
+        Map<String, Object> item = Json.asMap(data.get(0));
+        return new UrlInfo(Json.str(item, "url", ""), Json.str(item, "level", ""),
+                Json.str(item, "type", ""), Json.lng(item, "br", 0),
+                Json.lng(item, "sr", 0), Json.lng(item, "size", 0));
+    }
+
     /** 按音质设置获取下载地址：auto / lossless / high / hires */
     public String songUrl(long songId, String quality) throws IOException {
         String q = quality == null ? "auto" : quality.toLowerCase();
