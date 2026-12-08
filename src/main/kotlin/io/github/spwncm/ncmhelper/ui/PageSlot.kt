@@ -82,6 +82,33 @@ object NeteaseRoute {
         null
     }
 
+    /** 是否是「本插件的模组配置页」路由（pluginId 不带 /netease） */
+    fun isOurPluginConfig(key: Any?): Boolean {
+        if (key == null) return false
+        return try {
+            val cls = key.javaClass
+            if (!cls.simpleName.contains("ModConfigContent")) return false
+            for (name in listOf("getPluginId", "pluginId")) {
+                runCatching {
+                    val m = cls.getMethod(name)
+                    val v = m.invoke(key) ?: return@runCatching
+                    val text = v.toString()
+                    if (text == PLUGIN_ID || text.startsWith(PLUGIN_ID)) return true
+                }
+            }
+            for (f in cls.declaredFields) {
+                if (!f.name.contains("pluginId", ignoreCase = true)) continue
+                f.isAccessible = true
+                val v = f.get(key) ?: continue
+                val text = v.toString()
+                if (text == PLUGIN_ID || text.startsWith(PLUGIN_ID)) return true
+            }
+            key.toString().contains(PLUGIN_ID)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun isOurs(key: Any?): Boolean {
         if (key == null) return false
         return try {
@@ -170,7 +197,10 @@ object PageSlot {
             val host = PageSlot::class.java.classLoader
             val owner = Class.forName(SINGLETON, true, host)
             val instance = owner.getField("INSTANCE").get(null)
-            val target = owner.getMethod(GETTER).invoke(instance)
+            val target = findContentLambda(owner, instance) ?: run {
+                failure = "slot-lambda-not-found"
+                return false
+            }
             val lambdaClass = Class.forName(LAMBDA, false, host)
             if (!lambdaClass.isInstance(target)) {
                 failure = "slot-not-lambda"
@@ -195,7 +225,8 @@ object PageSlot {
             }
 
             val wrapped: @Composable (Any) -> Unit = { key ->
-                val ours = NeteaseRoute.isOurs(key)
+                val ours = NeteaseRoute.isOurs(key) ||
+                        (NeteaseNativeUi.pageVisible && NeteaseRoute.isOurPluginConfig(key))
                 if (lastLoggedOurs != ours) {
                     lastLoggedOurs = ours
                     Log.info("页面内容槽调用: ours=" + ours + ", key=" + key?.javaClass?.simpleName)
@@ -228,6 +259,35 @@ object PageSlot {
             failure = t.toString()
             Log.warn("页面内容槽接管失败: $t")
             false
+        }
+    }
+
+    /**
+     * 查找宿主「模组配置页」内容 lambda：
+     * - 1.19.x：单一 hash getter（GETTER）
+     * - 1.20.0+：每个路由一个 lambda，选择首个参数为 ScreenRoute$ModConfigContent 的 getter
+     */
+    private fun findContentLambda(owner: Class<*>, instance: Any): Any? {
+        // 新版本：按泛型首参类型匹配
+        for (m in owner.methods) {
+            if (m.parameterCount != 0) continue
+            if (!m.name.startsWith("getLambda")) continue
+            val generic = m.genericReturnType
+            val firstArg = (generic as? java.lang.reflect.ParameterizedType)
+                ?.actualTypeArguments?.firstOrNull() as? Class<*>
+            val name = firstArg?.simpleName ?: continue
+            if (name == "ModConfigContent") {
+                runCatching { m.invoke(instance) }.getOrNull()?.let {
+                    Log.info("页面内容槽: 使用 lambda " + m.name)
+                    return it
+                }
+            }
+        }
+        // 旧版本：固定 hash
+        return try {
+            owner.getMethod(GETTER).invoke(instance)
+        } catch (_: Throwable) {
+            null
         }
     }
 
