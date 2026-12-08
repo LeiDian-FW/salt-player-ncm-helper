@@ -243,6 +243,24 @@ object NeteaseNativeUi {
             }
         }
         Log.warn("原生界面所有候选注入点均失败，将回退 Swing 面板")
+        // 1.20.0+ 兼容：UI Hook 失效时仍接管页面内容槽，
+        // 让「模组配置 → 打开网易云原生面板」可以在主界面内容区内嵌显示。
+        try {
+            installNavigatorCapture()
+            if (!PageSlot.isInstalled()) {
+                val ok = PageSlot.install()
+                embedded = ok
+                if (ok) {
+                    Log.info("回退模式下已接管页面内容槽（可从配置页内嵌打开）")
+                } else {
+                    Log.warn("回退模式下页面槽接管失败: " + PageSlot.failure())
+                }
+            } else {
+                embedded = true
+            }
+        } catch (t: Throwable) {
+            Log.warn("回退模式下页面槽接管异常: " + t)
+        }
         return false
     }
 
