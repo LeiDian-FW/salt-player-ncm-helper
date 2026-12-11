@@ -395,11 +395,54 @@ internal fun NeteaseEmbeddedPage() {
         if (NeteaseNativeUi.confirmTrash.isNotEmpty()) {
             ConfirmTrashOverlay()
         }
+        if (NeteaseNativeUi.showQr) {
+            QrLoginOverlay()
+        }
     }
 }
 
 /** 账号信息弹层：头像、昵称、uid、退出登录 */
 /** 已有曲目确认：列出已在本地曲库的曲目，由用户决定是否下载 */
+/** 扫码登录浮层：显示二维码与状态 */
+@Composable
+private fun QrLoginOverlay() {
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))
+            .clickable { NeteaseNativeUi.cancelQrLogin() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.width(320.dp).clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF1E1E1E).copy(alpha = 0.98f))
+                .clickable(enabled = false) {}
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("网易云扫码登录", style = LocalTextStyle.current.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                color = Color.White)
+            Spacer(Modifier.height(12.dp))
+            val rows = NeteaseNativeUi.qrRows
+            Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+                if (rows != null) {
+                    QrCanvas(rows)
+                } else {
+                    Text(NeteaseNativeUi.qrStatus, style = LocalTextStyle.current.copy(fontSize = 12.sp),
+                        color = Color.White.copy(alpha = 0.75f))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(NeteaseNativeUi.qrStatus, style = LocalTextStyle.current.copy(fontSize = 12.sp),
+                color = Color.White.copy(alpha = 0.8f))
+            Spacer(Modifier.height(12.dp))
+            Row {
+                MenuAction("刷新") { NeteaseNativeUi.startQrLogin() }
+                Spacer(Modifier.width(8.dp))
+                MenuAction("取消") { NeteaseNativeUi.cancelQrLogin() }
+            }
+        }
+    }
+}
+
 /** 回收目录确认：恢复 / 彻底删除 */
 @Composable
 private fun ConfirmTrashOverlay() {
@@ -641,7 +684,8 @@ private fun EmbeddedHeader() {
         }
         Spacer(Modifier.width(8.dp))
         ThemeAction("搜索") { NeteaseNativeUi.search() }
-        ThemeAction("登录") { NeteaseNativeUi.clipboardLogin() }
+        ThemeAction("扫码登录") { NeteaseNativeUi.startQrLogin() }
+        ThemeAction("剪贴板登录") { NeteaseNativeUi.clipboardLogin() }
         ThemeAction("刷新") { NeteaseNativeUi.loadCards() }
         ThemeAction("关闭") { NeteaseNativeUi.closePage() }
         Spacer(Modifier.width(10.dp))

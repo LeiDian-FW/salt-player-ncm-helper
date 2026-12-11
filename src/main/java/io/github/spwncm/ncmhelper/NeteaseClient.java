@@ -142,6 +142,18 @@ public final class NeteaseClient {
     // ---------------- 二维码登录 ----------------
     /** 申请登录二维码 key：优先 eapi（新客户端协议，带设备指纹），失败再回退旧 api */
     public QrSession requestQrKey() throws IOException {
+        // 先用旧 api（带 _ntes_nuid 设备 cookie，实测稳定返回 unikey）
+        try {
+            Map<String, Object> d = getJson("https://music.163.com/api/login/qrcode/unikey?type=1", false);
+            String key = Json.str(d, "unikey", "");
+            if (!key.isEmpty()) {
+                Log.info("二维码来源: api（设备 cookie 模式）");
+                return new QrSession(key, "api", 1);
+            }
+            Log.warn("api unikey 失败 code=" + Json.lng(d, "code", 0) + " body=" + abbreviate(d.toString()));
+        } catch (Exception e) {
+            Log.warn("api unikey 异常: " + e.getMessage());
+        }
         for (int type : new int[]{3, 1}) {
             try {
                 Resp r = eapi("/eapi/login/qrcode/unikey", mapOf("type", type));
@@ -778,6 +790,24 @@ public final class NeteaseClient {
         return cookie.isEmpty() ? base : cookie + "; " + base;
     }
 
+    /** 持久化的设备 cookie（_ntes_nuid / NMTID），减少扫码登录被风控概率 */
+    private String deviceCookie() {
+        try {
+            Path f = dataDir.resolve("netease-nuid.txt");
+            String nuid;
+            if (Files.isRegularFile(f)) {
+                nuid = Files.readString(f, StandardCharsets.UTF_8).trim();
+            } else {
+                nuid = java.util.UUID.randomUUID().toString().replace("-", "");
+                Files.writeString(f, nuid, StandardCharsets.UTF_8);
+            }
+            String nmtid = nuid.substring(0, 16);
+            return "_ntes_nuid=" + nuid + "; NMTID=" + nmtid + "; os=pc; appver=3.1.6.203024";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     private String deviceId() {
         Path f = dataDir.resolve("netease-device-id.txt");
         try {
@@ -878,7 +908,12 @@ public final class NeteaseClient {
         conn.setRequestProperty("Referer", "https://music.163.com/");
         conn.setRequestProperty("Accept", "*/*");
         conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9");
-        if (withCookie && !cookie.isEmpty()) conn.setRequestProperty("Cookie", cookie);
+        conn.setRequestProperty("Origin", "https://music.163.com");
+        String device = deviceCookie();
+        String combined = withCookie && !cookie.isEmpty()
+                ? (device.isEmpty() ? cookie : device + "; " + cookie)
+                : device;
+        if (!combined.isEmpty()) conn.setRequestProperty("Cookie", combined);
         return conn;
     }
 

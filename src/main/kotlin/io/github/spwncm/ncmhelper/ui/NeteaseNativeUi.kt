@@ -415,6 +415,67 @@ object NeteaseNativeUi {
         Log.info("下载音质切换为 " + next)
     }
 
+    internal var qrStatus by mutableStateOf("")
+
+    /** 扫码登录：生成二维码并轮询状态 */
+    internal fun startQrLogin() {
+        showQr = true
+        qrRows = null
+        qrStatus = "正在获取二维码…"
+        Thread {
+            try {
+                val key = NeteaseUiBridge.requestQrKey()
+                if (key.isEmpty()) {
+                    qrStatus = "二维码获取失败，请改用「从剪贴板登录」"
+                    return@Thread
+                }
+                qrRows = QrCode.matrix(LOGIN_PREFIX + key, 320)
+                qrStatus = "请用网易云 App 扫码（或点「刷新」换一张）"
+                Log.info("扫码登录: 已生成二维码 key=" + key)
+                var last = -1
+                for (i in 0 until 60) {
+                    Thread.sleep(2000)
+                    val code = NeteaseUiBridge.pollQr(key)
+                    if (code != last) {
+                        last = code
+                        qrStatus = when (code) {
+                            800 -> "二维码已过期，请点「刷新」重新获取"
+                            801 -> "等待扫码…"
+                            802 -> "已扫码，请在手机上确认登录"
+                            803 -> "登录成功"
+                            8821 -> "请求过于频繁（8821），正在重试…"
+                            -1 -> "网络异常，正在重试…"
+                            else -> "状态码: " + code
+                        }
+                        Log.info("扫码状态: " + code)
+                    }
+                    if (code == 803) {
+                        showQr = false
+                        refreshStatus()
+                        loadAvatar()
+                        message = "扫码登录成功"
+                        return@Thread
+                    }
+                    if (code == 8821) {
+                        // 风控：降低轮询频率
+                        Thread.sleep(6000)
+                    }
+                    if (code == 800) return@Thread
+                }
+                qrStatus = "二维码已超时，请点「刷新」重新获取"
+            } catch (t: Throwable) {
+                qrStatus = "扫码登录失败: " + t.message
+                Log.warn("扫码登录异常: " + t)
+            }
+        }.start()
+    }
+
+    internal fun cancelQrLogin() {
+        showQr = false
+        qrRows = null
+        qrStatus = ""
+    }
+
     /** 退出登录并刷新界面 */
     internal fun openAccountMenu() {
         accountMenu = !accountMenu
@@ -1376,7 +1437,7 @@ private fun InputBox(value: String, hint: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun QrCanvas(rows: Array<BooleanArray>) {
+internal fun QrCanvas(rows: Array<BooleanArray>) {
     val n = rows.size
     Box(Modifier.size(220.dp).background(Color.White, RoundedCornerShape(10.dp))) {
         Canvas(Modifier.fillMaxSize()) {
