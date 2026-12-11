@@ -768,6 +768,12 @@ public class MainPlugin extends SpwPlugin {
             return;
         }
         int hits = NeteaseUiBridge.hookHits();
+        if (hits <= 0 && NeteaseUiBridge.embedded()) {
+            // 1.20.0：UI Hook 失效但页面槽已接管 → 路由导航内嵌打开
+            Log.info("页面槽已接管，使用内嵌方式打开网易云页面");
+            NeteaseUiBridge.openEmbedded();
+            return;
+        }
         if (hits <= 0) {
             String before = NeteaseUiBridge.currentTarget();
             boolean switched = NeteaseUiBridge.retryNextCandidate();

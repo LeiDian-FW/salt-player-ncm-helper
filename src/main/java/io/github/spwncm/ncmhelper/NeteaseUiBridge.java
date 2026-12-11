@@ -31,6 +31,11 @@ public final class NeteaseUiBridge {
         invokeStatic("setVisible", new Class<?>[]{boolean.class}, true);
     }
 
+    /** 内嵌打开网易云页面（1.20.0 下走路由导航） */
+    public static void openEmbedded() {
+        invokeStatic("openFromExternal", new Class<?>[0]);
+    }
+
     /** 关闭原生面板 */
     public static void closePanel() {
         invokeStatic("setVisible", new Class<?>[]{boolean.class}, false);

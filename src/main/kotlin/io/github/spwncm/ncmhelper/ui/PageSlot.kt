@@ -225,6 +225,8 @@ object PageSlot {
             }
 
             val wrapped: @Composable (Any) -> Unit = { key ->
+                // 页面槽在宿主组合中执行：可安全读取 CompositionLocal 里的 Navigator
+                rememberNavigatorNow()
                 val ours = NeteaseRoute.isOurs(key) ||
                         (NeteaseNativeUi.pageVisible && NeteaseRoute.isOurPluginConfig(key))
                 if (lastLoggedOurs != ours) {

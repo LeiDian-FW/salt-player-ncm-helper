@@ -139,7 +139,13 @@ object NeteaseNativeUi {
     internal var showQr by mutableStateOf(false)
 
     @JvmStatic
-    fun isInstalled(): Boolean = hookHandle != null
+    fun isInstalled(): Boolean = hookHandle != null || PageSlot.isInstalled() || embedded
+
+    /** 供 Java 配置页按钮直接调用（1.20.0 下走路由导航内嵌打开） */
+    @JvmStatic
+    fun openFromExternal() {
+        openEmbedded()
+    }
 
     @JvmStatic
     fun isVisible(): Boolean = visible
@@ -1066,7 +1072,7 @@ private class SidebarHook : ComposableHook() {
     /** 从宿主 RouteItem 上读取显示文本（反射 String 字段） */
     /** 在组合上下文中读取宿主 Navigator（currentComposer 只能在 @Composable 中读取） */
     @Composable
-    private fun captureNavigator() {
+    internal fun captureNavigator() {
         if (NeteaseRoute.hasNavigator()) return
         val composer = androidx.compose.runtime.currentComposer
         readNavigatorWithComposer(composer)
@@ -1387,3 +1393,23 @@ private fun QrCanvas(rows: Array<BooleanArray>) {
     }
 }
 
+/** 在组合上下文中读取宿主 Navigator（页面槽/侧边栏等 composable 内均可调用） */
+@Composable
+internal fun rememberNavigatorNow() {
+    if (NeteaseRoute.hasNavigator()) return
+    val composer = androidx.compose.runtime.currentComposer
+    try {
+        val host = PageSlot::class.java.classLoader
+        val localClass = Class.forName("com.xuncorp.voxzen.ui.navigation.AppNavigationKt", true, host)
+        val local = localClass.getMethod("getLocalNavigator").invoke(null)
+        val current = local.javaClass.getMethod(
+            "getCurrent", androidx.compose.runtime.Composer::class.java, Int::class.javaPrimitiveType
+        ).invoke(local, composer, 0)
+        if (current != null) {
+            NeteaseRoute.remember(current)
+            Log.info("页面槽: 已读取宿主 Navigator（" + current.javaClass.simpleName + "）")
+        }
+    } catch (t: Throwable) {
+        Log.warn("页面槽: 读取 Navigator 失败: " + t)
+    }
+}
