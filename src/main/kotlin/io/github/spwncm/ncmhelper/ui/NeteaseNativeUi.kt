@@ -157,10 +157,9 @@ object NeteaseNativeUi {
         }
     }
 
-    /** 侧边栏点击：显示内嵌页面；若内嵌未真正渲染则自动用弹窗兜底 */
+    /** 打开网易云页面：优先导航到本插件路由（宿主会主动重组，1.20.0 兼容） */
     internal fun openEmbedded() {
-        Log.info("侧边栏: 打开网易云音乐页面")
-        // 每次打开都重置：弹窗一次性标记、页面 key、内嵌渲染计数
+        Log.info("原生面板: 打开网易云页面")
         dialogShown.set(false)
         dialogFallback = false
         PageSlot.resetKey()
@@ -168,6 +167,18 @@ object NeteaseNativeUi {
         visible = true
         refreshStatus()
         if (cards.isEmpty()) loadCards()
+        // 优先：导航到 ModConfigContent(pluginId/netease)，由页面槽按路由渲染
+        if (NeteaseRoute.hasNavigator()) {
+            val ok = NeteaseRoute.navigateTo()
+            Log.info("原生面板: 路由导航 = " + ok)
+            if (ok) {
+                embedded = PageSlot.isInstalled()
+                return
+            }
+        } else {
+            Log.info("尚未捕获 Navigator，退回 pageVisible 模式")
+        }
+        // 兜底：等待页面槽渲染，未渲染则弹窗
         val before = embeddedRenderCount.get()
         Thread {
             try {
@@ -175,7 +186,7 @@ object NeteaseNativeUi {
             } catch (_: InterruptedException) {
             }
             if (embeddedRenderCount.get() == before) {
-                Log.warn("内嵌页面未渲染，使用弹窗兜底显示")
+                Log.warn("页面槽未渲染，使用弹窗兜底显示")
                 dialogFallback = true
             }
         }.start()
@@ -248,16 +259,10 @@ object NeteaseNativeUi {
         try {
             installNavigatorCapture()
             if (!PageSlot.isInstalled()) {
-                val ok = PageSlot.install()
-                embedded = ok
-                if (ok) {
-                    Log.info("回退模式下已接管页面内容槽（可从配置页内嵌打开）")
-                } else {
-                    Log.warn("回退模式下页面槽接管失败: " + PageSlot.failure())
-                }
-            } else {
-                embedded = true
+                PageSlot.install()
             }
+            embedded = PageSlot.isInstalled()
+            Log.info("回退模式页面槽状态: embedded=" + embedded + " failure=" + PageSlot.failure())
         } catch (t: Throwable) {
             Log.warn("回退模式下页面槽接管异常: " + t)
         }
