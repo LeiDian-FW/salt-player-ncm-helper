@@ -297,15 +297,25 @@ object NeteaseNativeUi {
     private fun installEmbedded() {
         installNavigatorCapture()
         if (sidebarHandle == null) {
-            try {
-                sidebarHandle = WorkshopApi.hookRegistrar.afterComposable(
-                    "androidx.compose.ui.\u0b1a", "\u037f",
-                    "androidx.compose.ui.\u0b1a$\u052e",
-                    listOf("androidx.compose.ui.\u063a$\u052a"), 60, SidebarHook())
-                sidebarTargetLogged.set(false)
-                Log.info("侧边栏入口 Hook 已安装")
-            } catch (t: Throwable) {
-                Log.warn("侧边栏入口 Hook 安装失败: $t")
+            // 1.20.0 起侧边栏渲染类变为 ঢ়#Ϳ（调用点 ঢ়$ԯ，参数 RouteItem ʭ$Ԫ）；
+            // 1.19.x 为 ଚ#Ϳ（调用点 ଚ$Ԯ，参数 غ$Ԫ）。逐个候选尝试。
+            val sidebarCandidates = listOf(
+                Triple("androidx.compose.ui.\u09dd", "androidx.compose.ui.\u09dd$\u052f",
+                    listOf("androidx.compose.ui.\u02ad$\u052a")),
+                Triple("androidx.compose.ui.\u0b1a", "androidx.compose.ui.\u0b1a$\u052e",
+                    listOf("androidx.compose.ui.\u063a$\u052a"))
+            )
+            for ((idx, cand) in sidebarCandidates.withIndex()) {
+                try {
+                    sidebarHandle = WorkshopApi.hookRegistrar.afterComposable(
+                        cand.first, "\u037f", cand.second, cand.third, 60, SidebarHook())
+                    sidebarTargetLogged.set(false)
+                    Log.info("侧边栏入口 Hook 已安装（候选 " + (idx + 1) + "/" + sidebarCandidates.size +
+                            "：" + cand.first + "#\u037f）")
+                    break
+                } catch (t: Throwable) {
+                    Log.warn("侧边栏入口 Hook 候选 " + (idx + 1) + " 失败（" + cand.first + "）: " + t)
+                }
             }
         }
         if (overlayHandle == null) {
