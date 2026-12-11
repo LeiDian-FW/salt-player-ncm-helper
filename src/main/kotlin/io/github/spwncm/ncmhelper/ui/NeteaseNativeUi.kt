@@ -264,6 +264,7 @@ object NeteaseNativeUi {
         // 让「模组配置 → 打开网易云原生面板」可以在主界面内容区内嵌显示。
         try {
             installNavigatorCapture()
+            installSidebarHook()
             if (!PageSlot.isInstalled()) {
                 PageSlot.install()
             }
@@ -293,10 +294,11 @@ object NeteaseNativeUi {
         }
     }
 
-    /** 安装侧边栏入口，并尝试接管宿主页面内容槽实现主界面内嵌显示 */
-    private fun installEmbedded() {
-        installNavigatorCapture()
-        if (sidebarHandle == null) {
+
+    /** 安装侧边栏入口 Hook（1.20.0 新目标优先，失败回退旧目标） */
+    private fun installSidebarHook() {
+        if (sidebarHandle != null) return
+        run {
             // 1.20.0 起侧边栏渲染类变为 ঢ়#Ϳ（调用点 ঢ়$ԯ，参数 RouteItem ʭ$Ԫ）；
             // 1.19.x 为 ଚ#Ϳ（调用点 ଚ$Ԯ，参数 غ$Ԫ）。逐个候选尝试。
             val sidebarCandidates = listOf(
@@ -318,6 +320,12 @@ object NeteaseNativeUi {
                 }
             }
         }
+    }
+
+    /** 安装侧边栏入口，并尝试接管宿主页面内容槽实现主界面内嵌显示 */
+    private fun installEmbedded() {
+        installNavigatorCapture()
+        installSidebarHook()
         if (overlayHandle == null) {
             val ok = PageSlot.install()
             embedded = ok
